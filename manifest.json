@@ -1,0 +1,13 @@
+{
+  "name": "محاكي التمديدات الكهربائية 230V",
+  "short_name": "محاكي الكهرباء",
+  "description": "محاكي تفاعلي لتعلم التمديدات الكهربائية المنزلية بنظام 230V ودوائر السلم.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f6f5",
+  "theme_color": "#0f9d58",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": []
+}
