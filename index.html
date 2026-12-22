@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>محاكي التمديدات الكهربائية 230V</title>
+<style>
+  :root {
+    --primary: #0f9d58;
+    --bg: #f4f6f5;
+    --panel: #ffffff;
+    --border: #dfe4e1;
+    --text: #1f2933;
+    --live: #d32f2f;
+    --neutral: #1976d2;
+    --earth: #2e7d32;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); overflow: hidden; height: 100vh; display: flex; flex-direction: column; }
+
+  /* الشريط العلوي */
+  .topbar {
+    height: 58px; background: var(--panel); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 10px; gap: 6px; z-index: 20;
+  }
+  .btn {
+    border: 1px solid var(--border); background: #fff; color: var(--text);
+    padding: 8px 12px; border-radius: 10px; font-size: 13px; font-weight: 600;
+    display: flex; align-items: center; gap: 5px; cursor: pointer;
+  }
+  .btn.play { background: var(--primary); color: #fff; border-color: var(--primary); border-radius: 20px; padding: 8px 16px; }
+  .btn.play.running { background: #c62828; border-color: #c62828; }
+  .btn.active { border-color: var(--primary); background: #e8f5e9; color: var(--primary); }
+  .badge { font-size: 11px; background: #e0e6e3; padding: 4px 8px; border-radius: 6px; color: #455a64; }
+
+  /* مساحة العمل */
+  .workspace {
+    position: relative; flex: 1; overflow: hidden;
+    background-image:
+      linear-gradient(to right, #e5e9e7 1px, transparent 1px),
+      linear-gradient(to bottom, #e5e9e7 1px, transparent 1px);
+    background-size: 28px 28px;
+    touch-action: none;
+  }
+  svg#wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+  svg#wires path { pointer-events: stroke; cursor: pointer; }
+
+  /* مصادر التغذية العلوية L N PE */
+  .supply-bar {
+    position: absolute; top: 12px; right: 16px; display: flex; gap: 22px; z-index: 5;
+    background: rgba(255,255,255,0.85); padding: 8px 14px; border-radius: 14px; border: 1px solid var(--border);
+  }
+  .supply-node { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; }
+
+  /* المكونات */
+  .comp {
+    position: absolute; z-index: 6; background: #fff; border: 1.5px solid #cfd8d4;
+    border-radius: 12px; padding: 8px 6px; min-width: 78px; text-align: center;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.06); cursor: grab;
+  }
+  .comp.selected { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(15,157,88,0.2); }
+  .comp-title { font-size: 11px; font-weight: 700; margin-bottom: 6px; color: #37474f; }
+  .comp-body { font-size: 28px; line-height: 1.1; padding: 4px 0; cursor: pointer; }
+  .bulb-icon {
+    width: 44px; height: 44px; border-radius: 50%; margin: 0 auto 4px;
+    background: #eceff1; border: 2px solid #b0bec5; display: flex; align-items: center; justify-content: center; font-size: 22px;
+    transition: all 0.2s;
+  }
+  .bulb-icon.on {
+    background: #fff59d; border-color: #fbc02d; box-shadow: 0 0 28px 10px rgba(255, 235, 59, 0.75);
+  }
+
+  .terminals-row { display: flex; justify-content: space-around; gap: 6px; margin-top: 4px; }
+  .term-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 9px; font-weight: 700; color: #546e7a; }
+  .term {
+    width: 16px; height: 16px; border-radius: 50%; border: 3px solid #37474f;
+    background: #fff; cursor: crosshair; transition: transform 0.12s;
+  }
+  .term.live-type { border-color: var(--live); }
+  .term.neutral-type { border-color: var(--neutral); }
+  .term.earth-type { border-color: var(--earth); }
+  .term.l-type { border-color: #b76e22; }
+  .term.sw-type { border-color: #2e7d32; }
+  .term.active-wire { transform: scale(1.35); box-shadow: 0 0 0 4px rgba(15,157,88,0.3); }
+  .term.energized { background: #ff5252; }
+
+  /* الشريط الجانبي للأدوات */
+  .side-tools {
+    position: absolute; left: 10px; bottom: 86px; z-index: 10;
+    background: rgba(255,255,255,0.95); border: 1px solid var(--border);
+    border-radius: 14px; padding: 6px; display: flex; flex-direction: column; gap: 6px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+  }
+  .tool-btn {
+    width: 36px; height: 36px; border-radius: 9px; border: none; background: transparent;
+    font-size: 17px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .tool-btn:hover { background: #eceff1; }
+
+  /* ألوان الأسلاك */
+  .wire-bar {
+    position: absolute; top: 68px; left: 10px; z-index: 15;
+    background: #fff; border: 1px solid var(--border); border-radius: 12px;
+    padding: 8px; display: none; gap: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  }
+  .wire-bar.open { display: flex; }
+  .color-dot { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1.5px #999; cursor: pointer; }
+
+  /* تنبيه الحالة */
+  .status-toast {
+    position: absolute; top: 72px; right: 16px; z-index: 12;
+    padding: 7px 12px; border-radius: 10px; font-size: 12px; font-weight: 700;
+    display: none;
+  }
+  .status-toast.ok { display: block; background: #e8f5e9; color: #1b5e20; border: 1px solid #a5d6a7; }
+  .status-toast.err { display: block; background: #ffebee; color: #b71c1c; border: 1px solid #ef9a9a; }
+
+  /* درج المكونات */
+  .drawer {
+    position: fixed; inset: auto 0 0 0; height: 54vh; background: var(--panel);
+    border-top: 2px solid var(--border); border-radius: 20px 20px 0 0; z-index: 30;
+    transform: translateY(105%); transition: transform 0.25s ease; display: flex; flex-direction: column;
+    box-shadow: 0 -8px 25px rgba(0,0,0,0.12);
+  }
+  .drawer.open { transform: translateY(0); }
+  .drawer-head { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; gap: 10px; align-items: center; }
+  .search-input { flex: 1; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 13px; }
+  .drawer-body { flex: 1; display: flex; overflow: hidden; }
+  .cats { width: 115px; border-left: 1px solid var(--border); overflow-y: auto; background: #fafafa; }
+  .cat-item { padding: 12px 8px; font-size: 12px; font-weight: 600; cursor: pointer; border-bottom: 1px solid #eee; }
+  .cat-item.active { background: #fff; color: var(--primary); border-right: 3px solid var(--primary); }
+  .items-grid { flex: 1; padding: 12px; overflow-y: auto; display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; align-content: start; }
+  .item-card {
+    border: 1px solid var(--border); border-radius: 12px; padding: 12px 8px; text-align: center; cursor: pointer; background: #fff;
+  }
+  .item-card:active { background: #e8f5e9; }
+  .item-card .ico { font-size: 26px; margin-bottom: 4px; }
+  .item-card .nm { font-size: 12px; font-weight: 700; }
+
+  /* شريط سفلي صغير */
+  .hint-bar {
+    height: 36px; background: #fff; border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: 11px; color: #546e7a;
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <button class="btn play" id="playBtn" onclick="toggleRun()">▶ تشغيل</button>
+  <button class="btn" onclick="saveCircuit()">💾 حفظ</button>
+  <button class="btn" onclick="toggleDrawer()">＋ مكوّن</button>
+  <button class="btn" id="wireBtn" onclick="toggleWireBar()">🔌 الأسلاك</button>
+  <span class="badge">230V AC</span>
+</div>
+
+<div class="wire-bar" id="wireBar">
+  <div class="color-dot" style="background:#d32f2f" onclick="setWireColor('#d32f2f')" title="فاز L"></div>
+  <div class="color-dot" style="background:#1976d2" onclick="setWireColor('#1976d2')" title="نيوترال N"></div>
+  <div class="color-dot" style="background:#2e7d32" onclick="setWireColor('#2e7d32')" title="أرضي PE"></div>
+  <div class="color-dot" style="background:#f57c00" onclick="setWireColor('#f57c00')" title="سلك راجع / مساعد"></div>
+</div>
+
+<div class="workspace" id="workspace">
+  <svg id="wires"></svg>
+
+  <div class="supply-bar">
+    <div class="supply-node"><span style="color:var(--live)">L</span><div class="term live-type" data-node="SUP_L"></div></div>
+    <div class="supply-node"><span style="color:var(--neutral)">N</span><div class="term neutral-type" data-node="SUP_N"></div></div>
+    <div class="supply-node"><span style="color:var(--earth)">PE</span><div class="term earth-type" data-node="SUP_PE"></div></div>
+  </div>
+
+  <div class="status-toast" id="statusToast"></div>
+
+  <div class="side-tools">
+    <button class="tool-btn" title="حذف المحدد" onclick="deleteSelected()">🗑️</button>
+    <button class="tool-btn" title="مسح الأسلاك" onclick="clearWires()">✂️</button>
+    <button class="tool-btn" title="تحميل مثال سلم" onclick="loadStairExample()">💡</button>
+  </div>
+</div>
+
+<div class="hint-bar">
+  <span id="hintText">وضع التصميم: اضغط على طرفين لتوصيل سلك، أو اسحب المكونات</span>
+  <span id="wireColorLabel">لون السلك: أحمر</span>
+</div>
+
+<!-- درج المكونات -->
+<div class="drawer" id="drawer">
+  <div class="drawer-head">
+    <button class="btn" onclick="toggleDrawer()">✕</button>
+    <input type="text" class="search-input" id="searchInput" placeholder="ابحث عن مكوّن..." oninput="renderCatalog()">
+  </div>
+  <div class="drawer-body">
+    <div class="cats" id="catsList"></div>
+    <div class="items-grid" id="itemsGrid"></div>
+  </div>
+</div>
+
+<script>
+const CATALOG = [
+  { id: 'sw1', cat: 'مفاتيح وأزرار', name: 'مفتاح عادي', icon: '🎚️', terms: ['L', 'L1'] },
+  { id: 'sw2', cat: 'مفاتيح وأزرار', name: 'مفتاح سلم', icon: '🔀', terms: ['COM', 'L1', 'L2'] },
+  { id: 'socket', cat: 'مفاتيح وأزرار', name: 'بريزة', icon: '🔌', terms: ['L', 'N', 'PE'] },
+  { id: 'bulb', cat: 'أحمال كهربائية', name: 'مصباح AC/230V', icon: '💡', terms: ['A', 'B'] },
+  { id: 'mcb', cat: 'أجهزة الحماية', name: 'قاطع أحادي MCB', icon: '⚡', terms: ['IN', 'OUT'] }
+];
+
+const CATS = ['الكل', 'مفاتيح وأزرار', 'أحمال كهربائية', 'أجهزة الحماية'];
+let activeCat = 'الكل';
+let isRunning = false;
+let wireColor = '#d32f2f';
+let pendingNode = null;
+let selectedCompId = null;
+
+let state = { comps: [], wires: [] };
+
+const ws = document.getElementById('workspace');
+const svg = document.getElementById('wires');
+
+function toggleDrawer() { document.getElementById('drawer').classList.toggle('open'); }
+function toggleWireBar() { document.getElementById('wireBar').classList.toggle('open'); }
+
+function setWireColor(c) {
+  wireColor = c;
+  const names = { '#d32f2f': 'أحمر', '#1976d2': 'أزرق', '#2e7d32': 'أخضر', '#f57c00': 'برتقالي' };
+  document.getElementById('wireColorLabel').textContent = 'لون السلك: ' + (names[c] || '');
+  document.getElementById('wireBar').classList.remove('open');
+}
+
+function renderCatalog() {
+  const q = document.getElementById('searchInput').value.trim();
+  const catsEl = document.getElementById('catsList');
+  catsEl.innerHTML = CATS.map(c =>
+    `<div class="cat-item ${c===activeCat?'active':''}" onclick="activeCat='${c}';renderCatalog()">${c}</div>`
+  ).join('');
+
+  const list = CATALOG.filter(i => (activeCat==='الكل' || i.cat===activeCat) && (!q || i.name.includes(q)));
+  document.getElementById('itemsGrid').innerHTML = list.map(i =>
+    `<div class="item-card" onclick="addComp('${i.id}')">
+       <div class="ico">${i.icon}</div>
+       <div class="nm">${i.name}</div>
+     </div>`
+  ).join('');
+}
+
+function addComp(typeId, x = 110 + Math.random()*120, y = 170 + Math.random()*140) {
+  const def = CATALOG.find(c => c.id === typeId);
+  if (!def) return;
+  const id = 'C' + Date.now() + Math.floor(Math.random()*99);
+  state.comps.push({ id, type: typeId, name: def.name, x, y, on: false, pos: 0 });
+  document.getElementById('drawer').classList.remove('open');
+  renderAll();
+}
+
+function renderAll() {
+  document.querySelectorAll('.comp').forEach(el => el.remove());
+
+  state.comps.forEach(c => {
+    const def = CATALOG.find(d => d.id === c.type);
+    const el = document.createElement('div');
+    el.className = 'comp' + (selectedCompId === c.id ? ' selected' : '');
+    el.style.left = c.x + 'px';
+    el.style.top = c.y + 'px';
+    el.dataset.id = c.id;
+
+    let bodyHtml = '';
+    if (c.type === 'bulb') {
+      bodyHtml = `<div class="bulb-icon" id="bulb_${c.id}">💡</div>`;
+    } else if (c.type === 'sw1' || c.type === 'mcb') {
+      bodyHtml = `<div class="comp-body" onclick="flipSwitch('${c.id}')">${c.on ? '🟢' : '⚪'}<div style="font-size:10px">${c.on?'مغلق ON':'مفتوح OFF'}</div></div>`;
+    } else if (c.type === 'sw2') {
+      bodyHtml = `<div class="comp-body" onclick="flipSwitch('${c.id}')">⇄<div style="font-size:10px">متصل بـ ${c.pos===0?'L1':'L2'}</div></div>`;
+    } else {
+      bodyHtml = `<div class="comp-body">${def.icon}</div>`;
+    }
+
+    const termsHtml = def.terms.map(t => {
+      const cls = t==='L'||t==='IN' ? 'l-type' : (t==='N' ? 'neutral-type' : (t==='PE' ? 'earth-type' : 'sw-type'));
+      return `<div class="term-wrap"><div class="term ${cls}" data-node="${c.id}_${t}"></div><span>${t}</span></div>`;
+    }).join('');
+
+    el.innerHTML = `<div class="comp-title">${c.name}</div>${bodyHtml}<div class="terminals-row">${termsHtml}</div>`;
+    enableDrag(el, c);
+    el.addEventListener('pointerdown', (e) => {
+      if (e.target.classList.contains('term')) return;
+      selectedCompId = c.id;
+      document.querySelectorAll('.comp').forEach(x => x.classList.toggle('selected', x.dataset.id === c.id));
+    });
+    ws.appendChild(el);
+  });
+
+  bindTerminals();
+  drawWires();
+  if (isRunning) simulate();
+}
+
+function enableDrag(el, comp) {
+  let sx, sy, ox, oy, dragging = false;
+  el.addEventListener('pointerdown', e => {
+    if (isRunning || e.target.classList.contains('term') || e.target.closest('.comp-body')) return;
+    dragging = true;
+    sx = e.clientX; sy = e.clientY; ox = comp.x; oy = comp.y;
+    el.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    comp.x = Math.max(4, ox + (e.clientX - sx));
+    comp.y = Math.max(64, oy + (e.clientY - sy));
+    el.style.left = comp.x + 'px';
+    el.style.top = comp.y + 'px';
+    drawWires();
+  });
+  el.addEventListener('pointerup', () => { dragging = false; });
+}
+
+function bindTerminals() {
+  document.querySelectorAll('.term').forEach(t => {
+    t.onclick = (e) => {
+      e.stopPropagation();
+      if (isRunning) return;
+      const node = t.dataset.node;
+      if (!pendingNode) {
+        pendingNode = node;
+        t.classList.add('active-wire');
+      } else {
+        if (pendingNode !== node) {
+          const exists = state.wires.some(w => (w.a===pendingNode && w.b===node) || (w.a===node && w.b===pendingNode));
+          if (!exists) state.wires.push({ a: pendingNode, b: node, color: wireColor });
+        }
+        document.querySelectorAll('.term').forEach(x => x.classList.remove('active-wire'));
+        pendingNode = null;
+        drawWires();
+      }
+    };
+  });
+}
+
+function getNodePos(nodeId) {
+  const el = document.querySelector(`.term[data-node="${nodeId}"]`);
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  const wr = ws.getBoundingClientRect();
+  return { x: r.left - wr.left + r.width/2, y: r.top - wr.top + r.height/2 };
+}
+
+function drawWires() {
+  svg.innerHTML = '';
+  state.wires.forEach((w, idx) => {
+    const p1 = getNodePos(w.a), p2 = getNodePos(w.b);
+    if (!p1 || !p2) return;
+    const midY = (p1.y + p2.y) / 2;
+    const d = `M ${p1.x} ${p1.y} C ${p1.x} ${midY}, ${p2.x} ${midY}, ${p2.x} ${p2.y}`;
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('stroke', w.color);
+    path.setAttribute('stroke-width', '4');
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke-linecap', 'round');
+    path.onclick = () => {
+      if (isRunning) return;
+      state.wires.splice(idx, 1);
+      drawWires();
+    };
+    svg.appendChild(path);
+  });
+}
+
+function flipSwitch(id) {
+  if (!isRunning) return;
+  const c = state.comps.find(x => x.id === id);
+  if (!c) return;
+  if (c.type === 'sw1' || c.type === 'mcb') c.on = !c.on;
+  if (c.type === 'sw2') c.pos = c.pos === 0 ? 1 : 0;
+  renderAll();
+}
+
+function toggleRun() {
+  isRunning = !isRunning;
+  const btn = document.getElementById('playBtn');
+  btn.classList.toggle('running', isRunning);
+  btn.textContent = isRunning ? '⏹ إيقاف' : '▶ تشغيل';
+  document.getElementById('hintText').textContent = isRunning
+    ? 'وضع التشغيل: اضغط على المفاتيح لتبديل حالتها'
+    : 'وضع التصميم: اضغط على طرفين لتوصيل سلك، أو اسحب المكونات';
+  if (!isRunning) {
+    document.querySelectorAll('.bulb-icon').forEach(b => b.classList.remove('on'));
+    document.querySelectorAll('.term').forEach(t => t.classList.remove('energized'));
+    document.getElementById('statusToast').className = 'status-toast';
+  } else {
+    simulate();
+  }
+}
+
+function buildAdj() {
+  const adj = {};
+  const addEdge = (u, v) => { (adj[u] ||= []).push(v); (adj[v] ||= []).push(u); };
+  state.wires.forEach(w => addEdge(w.a, w.b));
+  state.comps.forEach(c => {
+    if ((c.type === 'sw1' || c.type === 'mcb') && c.on) {
+      addEdge(c.id + (c.type==='sw1'?'_L':'_IN'), c.id + (c.type==='sw1'?'_L1':'_OUT'));
+    }
+    if (c.type === 'sw2') {
+      addEdge(c.id + '_COM', c.id + (c.pos===0 ? '_L1' : '_L2'));
+    }
+  });
+  return adj;
+}
+
+function reachable(start, adj) {
+  const vis = new Set([start]);
+  const q = [start];
+  while (q.length) {
+    const u = q.shift();
+    (adj[u] || []).forEach(v => { if (!vis.has(v)) { vis.add(v); q.push(v); } });
+  }
+  return vis;
+}
+
+function simulate() {
+  const adj = buildAdj();
+  const fromL = reachable('SUP_L', adj);
+  const fromN = reachable('SUP_N', adj);
+  const fromPE = reachable('SUP_PE', adj);
+
+  document.querySelectorAll('.term').forEach(t => {
+    t.classList.toggle('energized', fromL.has(t.dataset.node));
+  });
+
+  const toast = document.getElementById('statusToast');
+  if (fromL.has('SUP_N') || fromL.has('SUP_PE')) {
+    toast.className = 'status-toast err';
+    toast.textContent = '⚠️ تحذير: قصر كهربائي (L متصل مباشرة مع N أو PE)!';
+    document.querySelectorAll('.bulb-icon').forEach(b => b.classList.remove('on'));
+    return;
+  }
+
+  let onCount = 0;
+  state.comps.filter(c => c.type === 'bulb').forEach(b => {
+    const a = b.id + '_A', bb = b.id + '_B';
+    const lit = (fromL.has(a) && fromN.has(bb)) || (fromL.has(bb) && fromN.has(a));
+    if (lit) onCount++;
+    const el = document.getElementById('bulb_' + b.id);
+    if (el) el.classList.toggle('on', lit);
+  });
+
+  toast.className = 'status-toast ok';
+  toast.textContent = onCount > 0 ? `✅ الدائرة سليمة — (${onCount}) مصباح يعمل` : 'ℹ️ الدائرة جاهزة (شغّل المفاتيح)';
+}
+
+function deleteSelected() {
+  if (!selectedCompId) return;
+  state.comps = state.comps.filter(c => c.id !== selectedCompId);
+  state.wires = state.wires.filter(w => !w.a.startsWith(selectedCompId + '_') && !w.b.startsWith(selectedCompId + '_'));
+  selectedCompId = null;
+  renderAll();
+}
+
+function clearWires() {
+  state.wires = [];
+  drawWires();
+}
+
+function saveCircuit() {
+  localStorage.setItem('elec_sim_v1', JSON.stringify(state));
+  const toast = document.getElementById('statusToast');
+  toast.className = 'status-toast ok';
+  toast.textContent = '💾 تم حفظ الدائرة بنجاح';
+  setTimeout(() => { if(!isRunning) toast.className='status-toast'; }, 1800);
+}
+
+function loadStairExample() {
+  isRunning = false;
+  document.getElementById('playBtn').classList.remove('running');
+  document.getElementById('playBtn').textContent = '▶ تشغيل';
+  state = {
+    comps: [
+      { id: 'B1', type: 'bulb', name: 'مصباح AC/230V', x: 135, y: 120, on: false, pos: 0 },
+      { id: 'S1', type: 'sw2', name: 'مفتاح سلم 1', x: 205, y: 290, on: false, pos: 0 },
+      { id: 'S2', type: 'sw2', name: 'مفتاح سلم 2', x: 50, y: 290, on: false, pos: 0 }
+    ],
+    wires: [
+      { a: 'SUP_L', b: 'S1_COM', color: '#d32f2f' },
+      { a: 'S1_L1', b: 'S2_L1', color: '#f57c00' },
+      { a: 'S1_L2', b: 'S2_L2', color: '#2e7d32' },
+      { a: 'S2_COM', b: 'B1_A', color: '#d32f2f' },
+      { a: 'SUP_N', b: 'B1_B', color: '#1976d2' }
+    ]
+  };
+  renderAll();
+}
+
+// تحميل تلقائي
+const saved = localStorage.getItem('elec_sim_v1');
+if (saved) {
+  try { state = JSON.parse(saved); } catch(e) { loadStairExample(); }
+} else {
+  loadStairExample();
+}
+renderCatalog();
+renderAll();
+window.addEventListener('resize', drawWires);
+</script>
+</body>
+</html>
